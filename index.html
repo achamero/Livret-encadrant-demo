@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="fr"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Livret encadrant (démonstration)</title>
+<style>
+:root{color-scheme:light dark;--bg:#fff;--fg:#14212e;--blue:#005f9e;--link:#005f9e;--line:#8a99a8;--mute:#4a5866}
+@media(prefers-color-scheme:dark){:root{--bg:#101c28;--fg:#eef3f7;--link:#7cc4f2;--mute:#b4c2ce}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.4 Arial,sans-serif}
+header{background:var(--blue);color:#fff;padding:12px 16px}header h1{margin:0;font-size:18px}
+main{max-width:480px;margin:auto;padding:16px}h2{color:var(--link);font-size:20px;margin:0 0 8px}
+label{display:block;margin:10px 0;font-weight:bold;font-size:14px}
+input:not([type=radio]):not([type=checkbox]),textarea{display:block;width:100%;padding:11px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--fg);font:16px Arial}
+textarea{min-height:200px;border:2px solid var(--link)}.c{font-weight:normal;display:inline-block;margin:6px 14px 6px 0}
+p.g{font-style:italic;color:var(--mute)}.r{display:flex;gap:8px;margin:12px 0}
+button{flex:1;min-height:48px;border-radius:8px;border:2px solid var(--link);background:var(--bg);color:var(--link);font-weight:bold;font-size:15px}
+button.p{background:var(--blue);border-color:var(--blue);color:#fff}button.rec{background:#b3261e;border-color:#b3261e;color:#fff}
+#msg{font-weight:bold;min-height:22px}
+</style></head><body>
+<header><h1>Mon livret encadrant</h1><div id="step"></div></header>
+<main><div id="view"></div><div id="msg" role="status"></div><div class="r" id="nav"></div></main>
+<script>
+const KEY='livretDemo',$=id=>document.getElementById(id);
+let d={};try{d=JSON.parse(localStorage.getItem(KEY))||{}}catch(e){}
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(d))}catch(e){}};
+const names=['Informations','Encadrant·e','Stagiaires','Responsable','Formations et encadrements','Validation'];
+let step=0,reco=null;
+const mdm=()=>d.profil==='MdM'||d.profil==='Animateur·ice';
+const esc=s=>(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/"/g,'&quot;');
+const field=(k,t,type='text')=>`<label>${t}<input type="${type}" data-k="${k}" value="${esc(d[k])}"></label>`;
+const radios=(k,t,o)=>`<label>${t}</label>`+o.map(v=>`<label class="c"><input type="radio" name="${k}" data-k="${k}" value="${v}" ${d[k]===v?'checked':''}> ${v}</label>`).join('');
+const area=(k,t,g)=>`<h2>${t}</h2><p class="g">${g}</p><textarea data-k="${k}" aria-label="${t}">${esc(d[k])}</textarea><div class="r"><button class="rec" data-rec="${k}">● Dicter</button><button data-stop>❚❚ Pause</button></div>`;
+function page(){
+ if(step===0)return field('nom','Nom *')+field('prenom','Prénom *')+radios('profil','Profil *',['Moniteur·ice','MdM','Patron·ne de liaison','Animateur·ice'])+field('lieu','Lieu *')+field('date','Date du stage *','date')+radios('public','Public *',['Adultes','Juniors'])+(mdm()?'':field('support','Support (bateau / centre) *')+field('stage','Nom du stage *'))+field('debrief','Débrief fait par *')+`<label class="c"><input type="checkbox" data-k="vu" ${d.vu?'checked':''}> J’ai pris connaissance des conditions d’utilisation du livret *</label>`;
+ if(step===1)return area('enc','Commentaires de l’encadrant·e',mdm()?'Notes personnelles, état des lieux, accueil, collègues, conditions de travail, nombre de couverts, etc.':'Notes personnelles, conditions météo, parcours, équipage, difficultés rencontrées, coup de gueule, état du bateau, etc.');
+ if(step===2)return area('stag','Commentaires rapportés par les stagiaires','Commentaires des stagiaires issus de la feuille de bilan de stage.');
+ if(step===3)return area('resp','Commentaires du responsable de l’encadrement','Appréciations de la conduite de l’encadrement, compétences, points positifs, points à travailler, etc.');
+ if(step===4)return area('form','Idées de formation','Formation complémentaire, stage P, etc. (facultatif)')+area('futur','Idées de futur encadrement','Base conseillée, public, période, etc. (facultatif)');
+ return '<h2>Relire avant envoi</h2>'+[['Informations',d.nom],['Encadrant·e',d.enc],['Stagiaires',d.stag],['Responsable',d.resp],['Formations et encadrements',d.form||d.futur]].map((x,i)=>`<div class="r"><span style="flex:2">${x[0]}<br><small>${x[1]?'Saisi':'Vide'}</small></span><button data-go="${i}">Modifier</button></div>`).join('');
+}
+function stop(){if(reco){reco.onend=null;reco.stop();reco=null;$('msg').textContent='Dictée en pause.'}}
+function dictate(k){
+ stop();const R=window.SpeechRecognition||window.webkitSpeechRecognition;
+ if(!R){$('msg').textContent='Dictée indisponible sur ce navigateur : utilisez le clavier ou son micro.';return}
+ reco=new R();reco.lang='fr-FR';reco.continuous=true;
+ reco.onresult=e=>{for(let i=e.resultIndex;i<e.results.length;i++)if(e.results[i].isFinal){d[k]=((d[k]||'')+' '+e.results[i][0].transcript).trim();document.querySelector(`textarea[data-k="${k}"]`).value=d[k];save()}};
+ reco.onerror=e=>{$('msg').textContent='Dictée interrompue ('+e.error+'). Vérifiez le micro et le réseau.'};
+ reco.onend=()=>{reco=null};
+ reco.start();$('msg').textContent='Dictée en cours…';
+}
+function show(n){
+ stop();step=n;$('msg').textContent='';$('view').innerHTML=page();
+ $('step').textContent=`Démonstration, étape ${n+1} sur 6 : ${names[n]}`;
+ $('nav').innerHTML=(n?'<button data-go="'+(n-1)+'">Précédent</button>':'')+(n<5?'<button class="p" data-next>Suivant</button>':'<button class="p" data-send>Envoi final (simulé)</button>')+(n===0?'<button data-reset>Effacer</button>':'');
+ scrollTo(0,0);
+}
+function complete(){return ['nom','prenom','profil','lieu','date','public','debrief','vu',...(mdm()?[]:['support','stage'])].every(k=>d[k])}
+document.addEventListener('input',e=>{const t=e.target,k=t.dataset.k;if(!k)return;d[k]=t.type==='checkbox'?t.checked:t.value;save();if(k==='profil')show(0)});
+document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const s=b.dataset;
+ if(s.rec)dictate(s.rec);else if('stop'in s)stop();else if(s.go)show(+s.go);
+ else if('next'in s){if(step===0&&!complete())$('msg').textContent='Complétez les champs marqués d’un astérisque.';else show(step+1)}
+ else if('send'in s){$('msg').textContent=complete()?'Envoi simulé : aucune donnée n’a quitté cet appareil vers un serveur Glénans.':'Informations incomplètes : revenez à la première étape.'}
+ else if('reset'in s){d={};save();show(0)}});
+show(0);
+</script></body></html>
